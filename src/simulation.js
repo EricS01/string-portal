@@ -33,6 +33,8 @@ export class Simulation {
       const l = Array.from({ length: 21 }, () => at(0.9, 0));
       l[0] = at(1.9, 0); l[4] = at(0, gap / 2); l[8] = at(0, -gap / 2); l[2] = at(1, .5); l[3] = at(.5, .45);
       l[5] = at(.95, -.3); l[6] = at(.5, -.5); l[9] = at(.9, -.05); l[12] = at(.5, .1); l[13] = at(.95, .15); l[17] = at(1.05, .35);
+      // The other fingers stay loosely curled; the pinch only uses thumb and index.
+      for (const [i, back, side] of [[1, 1.5, .4], [7, .2, -gap * .4 - .15], [10, .6, .02], [11, .54, .06], [14, .66, .22], [15, .6, .25], [16, .56, .27], [18, .78, .42], [19, .72, .45], [20, .68, .47]]) l[i] = at(back, side);
       if (!flat.on) return l;
       const cx = 0.5 + (s * flat.gap / 2) * Math.cos(flat.angle) * 9 / 16, cy = 0.5 + (s * flat.gap / 2) * Math.sin(flat.angle);
       const up = (side, high) => ({ x: cx + side * S * 9 / 16, y: cy - high * S });
