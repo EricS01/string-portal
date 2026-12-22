@@ -2,7 +2,7 @@
 // Run: node tests/gestures.mjs
 import { Hands } from '../src/hands.js';
 import { Portal } from '../src/portal.js';
-import { Simulation } from '../src/simulation.js';
+import { Simulation, LOOP } from '../src/simulation.js';
 
 const RUNS = 60, ASPECT = 16 / 9, base = Simulation.prototype;
 const noise = () => (Math.random() + Math.random() + Math.random() + Math.random() - 2) * 1.7;
@@ -74,3 +74,58 @@ run('closes when hands come in from far away without pausing', 0.95, inward(t =>
   const c = r.log.filter(e => e.t > 7.5 && e.state === 'open' && e.squash < 0.95 && e.squash > 0.5);
   return c.length > 5 && c.every(e => e.hand > e.edge) && r.log.at(-1).state === 'idle';
 });
+
+// Spinning in 3D: one pinched hand on the box, dragged. The other hand is out of the picture unless given.
+function spinning({ hand, other = null, shake = 0.004, drop = 0.03, until = 9 }) {
+  const sim = Object.create(base), hands = new Hands(), portal = new Portal(), log = [];
+  sim.flat = noFlat; sim.keys = () => opened;
+  for (let t = 0, n = 0; t < until; t += 1 / 60, n++) {
+    if (n % 2 === 0) {
+      const list = t < 5.7 ? sim.hands(t) : [hand(t), other?.(t)].filter(Boolean).map(([x, y, gap]) => sim.curl(x, y, Math.PI / 2, gap));
+      hands.update(list.filter(() => Math.random() > drop).map(l => l.map(q => ({ x: q.x * ASPECT + noise() * shake, y: q.y + noise() * shake }))), t, 1 / 30);
+    }
+    portal.update(hands, t, 1 / 60);
+    const s = portal.spin3; log.push({ t, state: portal.state, yaw: s.yaw, pitch: s.pitch, speed: Math.hypot(s.vy, s.vp), held: s.held, angle: degrees(portal) });
+  }
+  return { log, end: log.at(-1), at: t => log.find(e => e.t >= t) };
+}
+const noFlat = () => ({ on: 0 });
+const drag = (dx, dy, gap = 0.1, x0 = 0.5, y0 = 0.5) => t => { const k = ease((t - 6.6) / 0.9); return [x0 + dx * k, y0 + dy * k, t > 6.2 && t < 7.5 ? gap : 0.8]; };
+function spin(name, least, options, test) {
+  let good = 0; for (let i = 0; i < RUNS; i++) good += test(spinning(options)) ? 1 : 0;
+  const ok = good / RUNS >= least;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${Math.round((good / RUNS) * 100)}% (needs ${least * 100}%)`);
+  if (!ok) process.exitCode = 1;
+}
+const open = r => r.end.state === 'open' && Math.abs(r.end.angle) < 4;
+spin('pinch and drag sideways spins it', 0.95, { hand: drag(-0.2, 0) }, r => open(r) && r.at(7.45).yaw > 0.7 && Math.abs(r.at(7.45).pitch) < 0.15);
+spin('pinch and drag down tips it', 0.95, { hand: drag(0, 0.2) }, r => open(r) && r.at(7.45).pitch > 0.35 && Math.abs(r.at(7.45).yaw) < 0.15);
+spin('still spins with very shaky tracking', 0.85, { hand: drag(-0.2, 0), shake: 0.008, drop: 0.08 }, r => open(r) && r.at(7.45).yaw > 0.6);
+spin('holding a pinch still does not move it', 0.95, { hand: drag(0, 0) }, r => open(r) && Math.abs(r.end.yaw) < 0.08 && Math.abs(r.end.pitch) < 0.08);
+spin('an open hand passing over does not spin it', 0.95, { hand: drag(-0.2, 0, 0.8) }, r => open(r) && r.log.every(e => !e.held && e.yaw === 0));
+spin('a pinch away from the box does not spin it', 0.95, { hand: drag(-0.1, 0, 0.1, 0.2, 0.97) }, r => open(r) && r.log.every(e => e.yaw === 0));
+spin('glides after a flick, then comes to rest', 0.95, { hand: t => { const k = Math.min(Math.max((t - 6.6) / 0.35, 0), 1); return [0.6 - 0.25 * k, 0.5, t > 6.2 && t < 6.85 ? 0.1 : 0.8]; }, until: 13 }, r => {
+  const go = r.log.find(e => e.t > 6.7 && !e.held); return open(r) && go && r.end.yaw - go.yaw > 0.3 && r.end.speed < 0.02;
+});
+spin('moves without jumps', 0.95, { hand: drag(-0.25, 0.15) }, r => r.log.every((e, i) => !i || Math.hypot(e.yaw - r.log[i - 1].yaw, e.pitch - r.log[i - 1].pitch) < 0.13));
+
+// The whole simulation, as shown on the page.
+{
+  const sim = Object.create(base), hands = new Hands(), portal = new Portal(), at = {}; let far = 0;
+  for (let t = 0, n = 0; t < LOOP; t += 1 / 60, n++) {
+    if (n % 2 === 0) hands.update(sim.show(t).map(l => l.map(q => ({ x: q.x * ASPECT, y: q.y }))), t, 1 / 30);
+    portal.update(hands, t, 1 / 60); for (const e of portal.events) at[e] = t; far = Math.max(far, Math.abs(portal.spin3.yaw));
+  }
+  const ok = at.open < 6 && far > 1 && at.idle > 15.5;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} the simulation opens, spins (${far.toFixed(1)} rad) and shuts (${at.idle?.toFixed(1)} s)`);
+  if (!ok) process.exitCode = 1;
+}
+// Facing you, the 3D box must match the flat outline exactly, or it would jump as it starts to spin.
+{
+  const p = new Portal(); p.a = { x: 0.4, y: 0.4 }; p.b = { x: 1.3, y: 0.6 }; p.state = 'open'; p.h = [0.2, 0.3];
+  const sides = p.sides(1), b = p.box(), [x, y] = p.span();
+  const ok = sides.length === 1 && Math.hypot(x - b.half.x, y - b.half.y) < 1e-9 && Math.hypot(sides[0][0].x - (p.a.x - b.n.x * 0.2), sides[0][0].y - (p.a.y - b.n.y * 0.2)) < 1e-9;
+  p.spin3.yaw = 0.7; p.spin3.pitch = 0.5; const three = p.sides(1).length === 3;
+  console.log(`${ok && three ? 'ok  ' : 'FAIL'} flat when facing you, three sides when turned`);
+  if (!ok || !three) process.exitCode = 1;
+}

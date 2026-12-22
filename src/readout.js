@@ -10,7 +10,7 @@ export class Readout {
   reset() { this.time = 0; this.frames = 0; this.fps = 0; this.window = []; this.log = []; this.acc = 0; }
 
   // newFrame: a new camera picture arrived in this step
-  update({ dt, newFrame, trackMs, depthMs, face, portal, hands }) {
+  update({ dt, newFrame, trackMs, portal, hands }) {
     this.time += dt;
     if (newFrame) { this.frames++; this.window.push(this.time); }
     while (this.window.length && this.window[0] <= this.time - 1 + 1e-4) this.window.shift();
@@ -25,9 +25,7 @@ export class Readout {
     $('frame').textContent = pad(this.frames, 5);
     $('fps').textContent = this.window.length;
     $('track').textContent = trackMs === null ? 'sim' : `${trackMs.toFixed(1)} ms`;
-    $('depth').textContent = depthMs === null ? (trackMs === null ? 'sim' : '–') : `${depthMs.toFixed(0)} ms`;
     $('mode').textContent = NAME[portal.state]; $('mode').style.background = COLOR[portal.state];
-    $('face').textContent = face ? '468 pts' : '–';
     const seen = hands.slots.filter(h => h.seen).sort((a, b) => a.palm.x - b.palm.x);
     $('hands').textContent = `${seen.length}/2`;
     ['pa', 'pb'].forEach((id, i) => { // bar fills as thumb and index close
