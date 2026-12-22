@@ -9,8 +9,12 @@ const ARM_DRIFT = 0.3;   // "put" = within this many hand sizes of where the pau
 const FORGET = 0.5;      // tracking may drop out this long without losing the pause
 // Once open, two flat hands on opposite sides of the box take hold of it.
 const GRIP_TIME = 0.25;  // hands must stay put this long to take hold (seconds)
-const SLACK = 0.8;       // hands may close to this share of their distance before the box starts to give
+const CLEAR = 1.0;       // the box edge stays this many hand sizes inside your palms, so your hands stay visible
+const SLACK = 0.92;      // hands that take hold closer than that must close to this share of their distance first
 const SHUT_AT = 0.4;     // squeezed below this share, it snaps shut
+const TURN_DONE = 0.45;  // after a turn, hands that stop turning this long (seconds) let go of the rotation
+const TURN_MIN = 0.2;    // smaller turns (radians) do not count as "a turn" yet
+const DRIFT = 0.14;      // hands moving off together by this much let go of the box
 const wrap = x => Math.atan2(Math.sin(x), Math.cos(x));
 const clamp = (x, a, b) => Math.min(Math.max(x, a), b);
 
@@ -22,7 +26,7 @@ export class Portal {
     this.top = new WaveString(); this.bot = new WaveString();
     this.h = [0, 0]; this.hv = [0, 0]; this.target = [0, 0];
     this.steady = 0; this.spot = null; this.away = 0; this.rest = null; this.following = false; this.grew = 0; this.lost = 0; this.events = [];
-    this.grip = null; this.hold = null; this.off = 0; this.free = false; this.spin = 0; this.squash = [1, 1]; this.shutting = null;
+    this.grip = null; this.hold = null; this.off = 0; this.free = false; this.settled = false; this.spin = 0; this.squash = [1, 1]; this.shutting = null;
   }
   go(state) { this.state = state; this.since = 0; this.events.push(state); }
 
@@ -100,7 +104,7 @@ export class Portal {
       return;
     }
     this.rest = Math.min(this.rest, gap);
-    if (gap - this.rest > 0.3 * size + 0.01) { this.burst(d.map(v => clamp(v, 0.06, 0.47))); this.following = true; }
+    if (gap - this.rest > 0.3 * size + 0.01) { this.burst(d.map(v => clamp(v - CLEAR * size, 0.06, 0.47))); this.following = true; }
   }
   burst(target) {
     this.bot.copy(this.top); this.target = target; this.h = [0, 0]; this.hv = [0, 0];
@@ -108,9 +112,9 @@ export class Portal {
   }
 
   moveEdges(hands, f, dt) {
-    if (this.following) { // edges ride on the palms and only ever grow; they stay put once the hands stop
-      const d = this.palms(hands, f), was = this.target[0] + this.target[1];
-      if (d) this.target = this.target.map((v, e) => clamp(Math.max(v, d[e]), 0, 0.47));
+    if (this.following) { // edges follow just inside the palms and only ever grow; they stay put once the hands stop
+      const d = this.palms(hands, f), size = (hands.slots[0].size + hands.slots[1].size) / 2, was = this.target[0] + this.target[1];
+      if (d) this.target = this.target.map((v, e) => clamp(Math.max(v, d[e] - CLEAR * size), 0, 0.47));
       this.grew = this.target[0] + this.target[1] > was + 0.002 ? 0 : this.grew + dt;
       if (this.grew > 0.4) this.following = false;
     } else if (this.shutting === null) this.steer(hands, dt);
@@ -144,38 +148,60 @@ export class Portal {
   // Flat hands on opposite sides: turning them turns the box, pushing them together shuts it.
   steer(hands, dt) {
     const [p, q] = hands.slots, g = this.grip;
-    if (!g) {
-      const axis = hands.both && p.flat && q.flat ? this.across(p, q) : null;
-      if (axis === null) {
-        // Right after opening, the hands are still at the edges. Until they have left once they can
-        // squeeze but not turn, so simply lowering your arms never spins the box.
-        if ((this.off += dt) > 0.25) { this.free = true; this.hold = null; }
-        return;
-      }
-      this.off = 0;
-      if (axis === 0) this.free = true; // opening always ends above/below, so left/right means they moved on
-      const h = this.hold, moved = !h || [p, q].some((x, i) => Math.hypot(x.palm.x - h.at[i].x, x.palm.y - h.at[i].y) > 0.35 * x.size);
-      if (moved) { this.hold = { at: [{ ...p.palm }, { ...q.palm }], time: 0 }; return; }
-      if ((h.time += dt) < GRIP_TIME) return;
-    } else if (!hands.both) {
+    if (g && !hands.both) {
+      g.at = null; // a hand that comes back somewhere else must not count as a turn
       if (g.scale < 0.65) this.shut(g.axis);             // hands hide each other as they meet
-      else if ((g.lost += dt) > 0.4) this.release();
+      else if ((g.lost += dt) > 0.25) this.release();
+      return;
+    }
+    const axis = !g && hands.both && p.flat && q.flat ? this.across(p, q) : null;
+    if (!g && axis === null) {
+      // Right after opening, the hands are still at the edges. Until they have left once they can
+      // squeeze but not turn, so simply lowering your arms never spins the box.
+      if ((this.off += dt) > 0.25) { this.free = true; this.settled = false; this.hold = null; }
       return;
     }
     const vx = q.palm.x - p.palm.x, vy = q.palm.y - p.palm.y, gap = Math.hypot(vx, vy), angle = Math.atan2(vy, vx);
-    const mx = (p.palm.x + q.palm.x) / 2, my = (p.palm.y + q.palm.y) / 2;
+    const mx = (p.palm.x + q.palm.x) / 2, my = (p.palm.y + q.palm.y) / 2, size = Math.max(p.size, q.size);
     if (!g) {
-      this.grip = { axis: this.across(p, q), first: gap, rest: gap, angle, scale: 1, mx, my, turned: 0, lost: 0, loose: 0 };
+      this.off = 0;
+      if (axis === 0) this.free = true; // opening always ends above/below, so left/right means they moved on
+      // Hands closing in evenly from both sides keep their hold: only drifting, tilting or spreading restarts it.
+      const h = this.hold;
+      if (!h || Math.hypot(mx - h.mx, my - h.my) > 0.35 * size || Math.abs(wrap(angle - h.angle)) * gap / 2 > 0.35 * size || gap - h.gap > 0.7 * size) {
+        this.hold = { mx, my, angle, gap, time: 0 }; return;
+      }
+      if ((h.time += dt) < GRIP_TIME) return;
+      const reach = axis === 0 ? this.frame().len / 2 : (this.h[0] + this.h[1]) / 2;
+      this.grip = { axis, reach, clear: CLEAR * size, first: h.gap, rest: h.gap, scale: 1, mx, my, at: null, by: [0, 0], turned: 0, mark: 0, still: 0, lost: 0, loose: 0 };
       this.hold = null; this.top.pluck(0.5, 0.2, 0.3); this.bot.pluck(0.5, -0.2, 0.3); // same shiver as "ready"
       return;
     }
     g.lost = 0;
-    g.loose = p.flat || q.flat || g.scale < 0.9 ? 0 : g.loose + dt;
-    const turn = wrap(angle - g.angle); g.angle = angle; g.turned += turn;
-    if (g.loose > 0.3 || Math.hypot(mx - g.mx, my - g.my) > 0.22 || (!this.free && Math.abs(g.turned) > 0.4)) { this.free = true; return this.release(); }
+    const squeezing = g.scale < 0.9;
+    g.loose = squeezing || (p.flat && q.flat) ? 0 : g.loose + dt;
+
+    // How far each hand has gone around the middle. A turn needs both: one hand moving alone, or both
+    // moving the same way, is not a turn.
+    const now = [{ ...p.palm }, { ...q.palm }], was = g.turned;
+    if (g.at) now.forEach((x, i) => {
+      g.by[i] += (i ? 1 : -1) * ((x.y - g.at[i].y) * vx - (x.x - g.at[i].x) * vy) / (gap * gap / 2 + 1e-6);
+    });
+    g.at = now;
+    const [u, w] = g.by, least = u * w > 0 ? Math.min(Math.abs(u), Math.abs(w)) : 0;
+    g.turned = Math.sign(u) * Math.min(Math.abs(u + w) / 2, 1.3 * least);
+    if (Math.abs(g.turned - g.mark) > 0.04) { g.mark = g.turned; g.still = 0; } else g.still += dt;
+    // Turn finished: from here the hands can only squeeze, until they have left the box once.
+    if (Math.abs(g.turned) > TURN_MIN && g.still > TURN_DONE) this.settled = true;
+
+    const drifted = Math.hypot(mx - g.mx, my - g.my) > (squeezing ? 0.22 : DRIFT);
+    if (g.loose > 0.2 || drifted || (!this.free && Math.abs(g.turned) > 0.4)) { this.free = true; return this.release(); }
     g.rest = Math.min(Math.max(g.rest, gap), g.first * 1.25);
-    g.scale = clamp(gap / (SLACK * g.rest), 0, 1);
-    if (this.free) this.spin += turn * clamp((g.scale - 0.7) / 0.3, 0, 1); // angles get jumpy once hands are close
+    // The box starts to give while the hands are still outside it, and its edge stays inside them.
+    const start = Math.min(2 * (g.reach + g.clear), SLACK * g.rest);
+    const end = Math.min(2 * (SHUT_AT * g.reach + g.clear), 0.65 * start);
+    g.scale = clamp(SHUT_AT + (1 - SHUT_AT) * (gap - end) / (start - end), 0, 1);
+    if (this.free && !this.settled) this.spin += (g.turned - was) * clamp((g.scale - 0.7) / 0.3, 0, 1); // angles get jumpy once hands are close
     if (g.scale < SHUT_AT) this.shut(g.axis);
   }
   release() { this.grip = null; this.hold = null; this.off = 0; }

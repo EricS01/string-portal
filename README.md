@@ -46,8 +46,8 @@ Opening `index.html` directly does not work: browsers block camera apps that are
 | **1. Make the string** | Pinch thumb and index finger on both hands. Touch the two pinches together, then pull apart. |
 | **2. Let go** | Open your fingers. The string stays in the air. |
 | **3. Open the portal** | Hold one hand above the string and one below. Pause until the string shivers, then pull your hands apart. |
-| **4. Turn it** | Hold flat hands on the left and right of the portal, pause, then turn them like a steering wheel. |
-| **5. Shut it** | With flat hands on both sides, push them toward each other. |
+| **4. Turn it** | Hold flat hands on the left and right of the portal, pause, then turn them like a steering wheel. Hold still for a moment and the box stays put. To turn it again, take your hands away first. |
+| **5. Shut it** | With flat hands on both sides, push them toward each other. It starts closing while your hands are still just outside the box. Pull apart before it shuts to reopen it. |
 
 | Key | What it does |
 |---|---|
