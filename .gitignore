@@ -1,0 +1,8 @@
+.DS_Store
+__pycache__/
+
+# Personal material: recordings and working notes
+*.mp4
+*.mov
+*.webm
+HANDOFF.md
