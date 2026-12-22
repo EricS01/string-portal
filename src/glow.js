@@ -26,7 +26,7 @@ export function strokeGlow(g, path, a, b, time) {
     const lift = 0.12 + 0.33 * pulse; // the line itself brightens where the glow swells
     line.addColorStop(i / STOPS, `rgb(${rgb.map(v => Math.round(v + (255 - v) * lift))})`);
   }
-  g.lineCap = 'round'; g.lineJoin = 'miter'; // miter keeps the portal's corners sharp
+  g.lineCap = 'round'; g.lineJoin = 'miter'; g.miterLimit = 1.8; // square corners stay sharp, narrow ones get no spikes
   g.strokeStyle = halo;
   for (const [w, o] of HALO) { g.globalAlpha = o; g.lineWidth = w; g.stroke(path); }
   g.globalAlpha = 1; g.strokeStyle = line; g.lineWidth = 0.0034; g.stroke(path);

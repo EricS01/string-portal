@@ -1,6 +1,7 @@
 // The whole trick as a small state machine:
 // idle -> string (held between two pinches) -> locked (floating) -> open (portal) -> idle
 import { WaveString } from './string.js';
+import { Spin, LENS } from './spin.js';
 const START_GAP = 1.9;   // pinches must meet within this many hand sizes
 const MIN_LENGTH = 0.18; // shorter strings snap when you let go
 // Opening uses palms only: finger poses are what tracking gets wrong most often.
@@ -19,11 +20,12 @@ const wrap = x => Math.atan2(Math.sin(x), Math.cos(x));
 const clamp = (x, a, b) => Math.min(Math.max(x, a), b);
 
 export class Portal {
-  constructor() { this.reset(); }
+  constructor() { this.spin3 = new Spin(); this.reset(); }
   reset() {
     this.state = 'idle'; this.since = 0; this.flash = 0; this.shock = 9;
     this.a = { x: 0, y: 0 }; this.b = { x: 0, y: 0 };
     this.top = new WaveString(); this.bot = new WaveString();
+    this.spin3.reset();
     this.h = [0, 0]; this.hv = [0, 0]; this.target = [0, 0];
     this.steady = 0; this.spot = null; this.away = 0; this.rest = null; this.following = false; this.grew = 0; this.lost = 0; this.events = [];
     this.grip = null; this.hold = null; this.off = 0; this.free = false; this.settled = false; this.spin = 0; this.squash = [1, 1]; this.shutting = null;
@@ -117,7 +119,14 @@ export class Portal {
       if (d) this.target = this.target.map((v, e) => clamp(Math.max(v, d[e] - CLEAR * size), 0, 0.47));
       this.grew = this.target[0] + this.target[1] > was + 0.002 ? 0 : this.grew + dt;
       if (this.grew > 0.4) this.following = false;
-    } else if (this.shutting === null) this.steer(hands, dt);
+    } else if (this.shutting === null) {
+      if (this.spin3.held) { this.hold = null; this.off = 0; this.free = true; } else this.steer(hands, dt);
+    }
+    // One pinched hand on the box turns it in 3D. Not while two hands hold it, or while it opens or shuts.
+    const may = !this.following && this.shutting === null && !this.grip;
+    if (this.spin3.update(may ? hands.slots : [], h => this.touches(h), (x, y) => [x * f.ax.x + y * f.ax.y, x * f.n.x + y * f.n.y], dt)) {
+      this.top.pluck(0.5, 0.2, 0.3); this.bot.pluck(0.5, -0.2, 0.3); // same shiver as "ready"
+    }
     for (const e of [0, 1]) {
       const sign = e ? 1 : -1, str = e ? this.bot : this.top, before = this.h[e];
       const k = this.following ? 700 : 170, c = this.following ? 40 : 11;
@@ -140,7 +149,8 @@ export class Portal {
   across(p, q) {
     const b = this.box(), vx = q.palm.x - p.palm.x, vy = q.palm.y - p.palm.y, d = Math.hypot(vx, vy) || 1e-4;
     if (Math.hypot((p.palm.x + q.palm.x) / 2 - b.c.x, (p.palm.y + q.palm.y) / 2 - b.c.y) > 0.16) return null;
-    const reach = [b.half.x * d / (Math.abs(vx * b.ax.x + vy * b.ax.y) + 1e-6), b.half.y * d / (Math.abs(vx * b.n.x + vy * b.n.y) + 1e-6)];
+    const [rx, ry] = this.span();
+    const reach = [rx * d / (Math.abs(vx * b.ax.x + vy * b.ax.y) + 1e-6), ry * d / (Math.abs(vx * b.n.x + vy * b.n.y) + 1e-6)];
     const axis = reach[0] < reach[1] ? 0 : 1, size = Math.max(p.size, q.size);
     return d / 2 > 0.6 * reach[axis] && d / 2 < reach[axis] + 2.4 * size + 0.05 ? axis : null;
   }
@@ -172,7 +182,7 @@ export class Portal {
         this.hold = { mx, my, angle, gap, time: 0 }; return;
       }
       if ((h.time += dt) < GRIP_TIME) return;
-      const reach = axis === 0 ? this.frame().len / 2 : (this.h[0] + this.h[1]) / 2;
+      const reach = this.span()[axis];
       this.grip = { axis, reach, clear: CLEAR * size, first: h.gap, rest: h.gap, scale: 1, mx, my, at: null, by: [0, 0], turned: 0, mark: 0, still: 0, lost: 0, loose: 0 };
       this.hold = null; this.top.pluck(0.5, 0.2, 0.3); this.bot.pluck(0.5, -0.2, 0.3); // same shiver as "ready"
       return;
@@ -214,18 +224,50 @@ export class Portal {
     }
   }
 
-  // Outline as [upper edge, lower edge]: a true rectangle, apart from the wobble along those two edges.
-  outline(count = 96) {
-    const f = this.frame(), up = [], down = [], open = this.state === 'open';
-    const [sx, sy] = open ? this.squash : [1, 1], mid = (this.h[1] - this.h[0]) / 2, tall = ((this.h[0] + this.h[1]) / 2) * sy;
-    for (let i = 0; i <= count; i++) {
-      const t = i / count, along = f.len * (0.5 + (t - 0.5) * sx);
-      const put = (o, list) => list.push({
-        x: this.a.x + f.ax.x * along + f.n.x * o, y: this.a.y + f.ax.y * along + f.n.y * o });
-      put(this.top.at(t) * sy + mid - tall, up);
-      put(this.bot.at(t) * sy + mid + tall, down);
-    }
-    return [up, down];
+  // The box in 3D: half width, half height, half depth. As deep as its shorter side, so a square becomes a cube.
+  size3() {
+    const x = this.frame().len / 2, y = (this.h[0] + this.h[1]) / 2;
+    return [x, y, Math.min(x, y)];
+  }
+  // Puts points of the box (from its middle) on the stage. Facing you, the front lies exactly in the picture.
+  projector() {
+    const { c, ax, n } = this.box(), m = this.spin3.matrix(), deep = this.size3()[2], [sx, sy] = this.squash;
+    return p => {
+      const [x, y, z] = m.map(r => r[0] * p[0] + r[1] * p[1] + r[2] * p[2]), k = LENS / (LENS + deep + z), u = x * k * sx, v = y * k * sy;
+      return { x: c.x + ax.x * u + n.x * v, y: c.y + ax.y * u + n.y * v, u, v };
+    };
+  }
+  // How far the box reaches from its middle, along its width and its height, as seen on the stage.
+  span() {
+    const [x, y, z] = this.size3(), put = this.projector(), all = [];
+    for (const i of [-x, x]) for (const j of [-y, y]) for (const k of [-z, z]) all.push(put([i, j, k]));
+    return [Math.max(0.001, ...all.map(p => Math.abs(p.u))), Math.max(0.001, ...all.map(p => Math.abs(p.v)))];
+  }
+  touches(h) {
+    const { c, ax, n } = this.box(), [x, y] = this.span(), dx = h.pinch.x - c.x, dy = h.pinch.y - c.y, room = 0.4 * h.size;
+    return Math.abs(dx * ax.x + dy * ax.y) < x + room && Math.abs(dx * n.x + dy * n.y) < y + room;
+  }
+
+  // The string before it opens.
+  line(count = 96) {
+    const f = this.frame();
+    return Array.from({ length: count + 1 }, (_, i) => {
+      const t = i / count, o = this.top.at(t);
+      return { x: this.a.x + f.ax.x * f.len * t + f.n.x * o, y: this.a.y + f.ax.y * f.len * t + f.n.y * o };
+    });
+  }
+  // The sides you can see, each as a closed outline. The long edges keep the wobble of the string.
+  sides(count = 96) {
+    const [x, y, z] = this.size3(), put = this.projector(), m = this.spin3.matrix(), eye = LENS + z;
+    const long = (str, j, k) => Array.from({ length: count + 1 }, (_, i) => [x * (2 * i / count - 1), j + str.at(i / count), k]);
+    const up = k => long(this.top, -y, k), down = k => long(this.bot, y, k).reverse();
+    const all = [
+      [[0, 0, -1], z, () => [...up(-z), ...down(-z)]], [[0, 0, 1], z, () => [...up(z), ...down(z)]],
+      [[1, 0, 0], x, () => [[x, -y, -z], [x, -y, z], [x, y, z], [x, y, -z]]], [[-1, 0, 0], x, () => [[-x, -y, -z], [-x, -y, z], [-x, y, z], [-x, y, -z]]],
+      [[0, -1, 0], y, () => [...up(-z), ...up(z).reverse()]], [[0, 1, 0], y, () => [...down(-z), ...down(z).reverse()]],
+    ];
+    // A side shows when the viewer is in front of its plane.
+    return all.filter(([d, far]) => -eye * (m[2][0] * d[0] + m[2][1] * d[1] + m[2][2] * d[2]) > far + 1e-6).map(([, , points]) => points().map(put));
   }
   box() {
     const f = this.frame(), mid = (this.h[1] - this.h[0]) / 2;

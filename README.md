@@ -1,7 +1,8 @@
 # String Portal
 
 Pinch your fingers together, pull a glowing string out of thin air, and open it into a portal.
-Inside, you turn into a glossy digital version of yourself.
+Inside, you and your room turn into vivid bands of color. Pinch it and spin it: the portal is a 3D box, with
+different colors on every side.
 
 It runs in your browser with a normal webcam. No headset, no gloves, no account.
 
@@ -16,7 +17,7 @@ It runs in your browser with a normal webcam. No headset, no gloves, no account.
 
 - A laptop or desktop with a webcam. Phones are not supported yet.
 - The latest **Chrome** or **Edge**.
-- An internet connection. The first start downloads about 60 MB, so give it a minute.
+- An internet connection. The first start downloads about 4 MB.
 
 It was built and tested on a Mac with an M1 Pro chip. Older computers may run it slowly.
 
@@ -47,7 +48,8 @@ Opening `index.html` directly does not work: browsers block camera apps that are
 | **2. Let go** | Open your fingers. The string stays in the air. |
 | **3. Open the portal** | Hold one hand above the string and one below. Pause until the string shivers, then pull your hands apart. |
 | **4. Turn it** | Hold flat hands on the left and right of the portal, pause, then turn them like a steering wheel. Hold still for a moment and the box stays put. To turn it again, take your hands away first. |
-| **5. Shut it** | With flat hands on both sides, push them toward each other. It starts closing while your hands are still just outside the box. Pull apart before it shuts to reopen it. |
+| **5. Spin it in 3D** | Pinch the box with one hand and drag, in any direction. Let go while moving and it glides on. |
+| **6. Shut it** | With flat hands on both sides, push them toward each other. It starts closing while your hands are still just outside the box. Pull apart before it shuts to reopen it. |
 
 | Key | What it does |
 |---|---|
@@ -64,7 +66,8 @@ You can also drop a video file onto the page to use it instead of your webcam.
 
 - Sit back far enough that both hands fit in the picture with some room to spare.
 - Good light on your hands and face helps more than anything else.
-- Turn your palms toward the camera for steps 4 and 5.
+- Turn your palms toward the camera for steps 4 and 6.
+- For step 5, keep your other hand down or open.
 
 ---
 
@@ -74,8 +77,8 @@ Change a number, save, and reload the page.
 
 | To change | Edit |
 |---|---|
-| The color of the digital you | `ramp` in `src/digital.js` |
-| The size of the grid on your face | `wrap/vec2(4.6,.60)` in `src/digital.js` |
+| The colors on each side of the box | `SIDES` in `src/colors.js` |
+| How the box spins and glides | the numbers at the top of `src/spin.js` |
 | The colors of the string | `PALETTE` in `src/glow.js` |
 | The dots and lines on your hands | `COLOR` and the sizes in `src/tracking.js` |
 | How long the string wobbles | `DAMP` in `src/string.js` (higher settles sooner) |
@@ -92,7 +95,7 @@ other apps that use the camera, such as Zoom.
 white dot where you pinch.
 If they don't, add light or move back a little.
 
-**The inside of the portal stays black.** Your browser may not support WebGPU. Use the latest Chrome or Edge.
+**The inside of the portal stays black.** Use the latest Chrome or Edge.
 
 **It is slow.** Close other tabs and plug in your laptop.
 
@@ -100,12 +103,9 @@ If they don't, add light or move back a little.
 
 ## How it works
 
-- **Hands and face:** [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/guide) finds 21 points on
-  each hand and 468 on your face.
+- **Hands:** [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/guide) finds 21 points on each hand.
 - **String:** a damped wave equation, like a real plucked string.
-- **Shape:** [Depth Anything V2 Small](https://huggingface.co/onnx-community/depth-anything-v2-small) estimates
-  how far away everything is, which separates you from the room and gives the surface its form.
-- **Look:** WebGL shaders wrap a grid around the tracked face and light it.
+- **Look:** a WebGL shader recolors your live video by how bright and how warm each spot is.
 
 Plain JavaScript, with no build step. Test the gestures with `node tests/gestures.mjs` (Node 22 or newer).
 
@@ -115,8 +115,7 @@ Plain JavaScript, with no build step. Test the gestures with `node tests/gesture
 
 [MIT](LICENSE): free to use, change and share, including commercially. Keep the copyright notice.
 
-This project uses work by others under the [Apache License 2.0](LICENSE-APACHE-2.0.txt): MediaPipe (including
-`models/hand_landmarker.task` and the face layout in `src/face-mesh.js`), Transformers.js and Depth
-Anything V2 Small.
+This project uses work by others under the [Apache License 2.0](LICENSE-APACHE-2.0.txt): MediaPipe, including
+`models/hand_landmarker.task`.
 
 Made by [Eric Samuel](https://ericsamuel.dev).
