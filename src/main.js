@@ -2,6 +2,7 @@ import { Hands } from './hands.js';
 import { Portal } from './portal.js';
 import { Stage } from './stage.js';
 import { strokeGlow } from './glow.js';
+import { drawHands } from './tracking.js';
 import { Readout } from './readout.js';
 import { Simulation, LOOP } from './simulation.js';
 
@@ -11,7 +12,7 @@ const $ = id => document.getElementById(id);
 const query = new URLSearchParams(location.search);
 const stage = new Stage($('out')), hands = new Hands(), portal = new Portal(), readout = new Readout();
 const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true });
-let mirror = true, debug = false, sim = null, tracker = null;
+let mirror = true, tracking = true, sim = null, tracker = null;
 let running = false, clock = 0, last = 0, fresh = false, frameAt = 0, recorder = null, trackMs = 0;
 let depth = null, depthBusy = false, depthMs = null, faceTracker = null, face = null, depthNote = '';
 const LABEL = { idle: 'Pinch both hands together', string: 'Pull apart, then let go', locked: 'Hold one hand above the string and one below', open: 'Flat hands on both sides: turn it, or squeeze it shut' };
@@ -28,10 +29,7 @@ function drawLines() {
     if (open) { m.fillStyle = '#fff'; m.fill(path); }
     strokeGlow(g, path, portal.a, portal.b, clock);
   }
-  if (debug) for (const h of hands.slots) if (h.raw) {
-    g.fillStyle = h.pinched ? '#7dff9a' : '#ff8a70';
-    for (const p of h.raw) { g.beginPath(); g.arc(p.x, p.y, 0.005, 0, 7); g.fill(); }
-  }
+  if (tracking) drawHands(g, hands.slots, clock);
 }
 
 function step(dt) {
@@ -145,7 +143,7 @@ addEventListener('keydown', e => {
   if (k === 'r') { portal.reset(); }
   if (k === 'm') { mirror = !mirror; portal.reset(); }
   if (k === 't') document.body.classList.toggle('bare');
-  if (k === 'd') debug = !debug;
+  if (k === 'd') tracking = !tracking;
   if (k === 'h') document.body.classList.toggle('clean');
   if (k === 'v' && running) record();
 });

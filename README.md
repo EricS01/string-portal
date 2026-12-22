@@ -56,7 +56,7 @@ Opening `index.html` directly does not work: browsers block camera apps that are
 | **V** | Start or stop saving a video |
 | **R** | Start over |
 | **M** | Flip the picture like a mirror |
-| **D** | Show what the hand tracking sees |
+| **D** | Show or hide the dots and lines on your hands |
 
 You can also drop a video file onto the page to use it instead of your webcam.
 
@@ -77,6 +77,7 @@ Change a number, save, and reload the page.
 | The color of the digital you | `ramp` in `src/digital.js` |
 | The size of the grid on your face | `wrap/vec2(4.6,.60)` in `src/digital.js` |
 | The colors of the string | `PALETTE` in `src/glow.js` |
+| The dots and lines on your hands | `COLOR` and the sizes in `src/tracking.js` |
 | How long the string wobbles | `DAMP` in `src/string.js` (higher settles sooner) |
 | How easily the gestures trigger | the numbers at the top of `src/portal.js` and `src/hands.js` |
 
@@ -87,7 +88,8 @@ Change a number, save, and reload the page.
 **The camera does not start.** Click the camera icon in the address bar and allow it, then reload. Close
 other apps that use the camera, such as Zoom.
 
-**The string does not appear.** Press **D**. Dots should sit on your hands and turn green when you pinch.
+**The string does not appear.** Dots should sit on your hands (press **D** if you turned them off), with a big
+white dot where you pinch.
 If they don't, add light or move back a little.
 
 **The inside of the portal stays black.** Your browser may not support WebGPU. Use the latest Chrome or Edge.
