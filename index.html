@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>String Portal</title>
+<meta name="description" content="Pull a glowing string out of thin air with your hands and open it into a portal. Runs in your browser.">
+<style>
+  html,body{margin:0;height:100%;background:#08080b;color:#d9d6cf;font:14px/1.5 system-ui,sans-serif;overflow:hidden}
+  body{display:flex;flex-direction:column}
+  #out{display:block;width:100%;flex:1;min-height:0;object-fit:contain}
+  #bar{flex:none;height:58px;display:flex;align-items:stretch;background:#141517;border-top:1px solid #2a2c30;font:12px/1 ui-monospace,Menlo,monospace;color:#eceae4;font-variant-numeric:tabular-nums}
+  #bar>div{display:flex;flex-direction:column;justify-content:center;gap:8px;padding:0 14px;border-right:1px solid #2a2c30;white-space:nowrap}
+  #bar span{color:#8b8f96;margin-right:6px}
+  #bar #tc{font-size:22px;letter-spacing:.02em}
+  #mode{display:inline-block;width:68px;padding:4px 0;text-align:center;color:#111;font-weight:700}
+  #trace{flex:1;min-width:0;height:100%}
+  .pinch{display:inline-block;width:46px;height:8px;background:#2a2c30;overflow:hidden}
+  .pinch i{display:block;height:100%;transform-origin:left;transform:scaleX(0)}
+  body.bare #bar{display:none}
+  #hud{position:fixed;left:16px;bottom:74px;max-width:230px;text-shadow:0 0 4px #000,0 0 4px #000}
+  #hud b{color:#fff}
+  #state{font-size:17px;color:#fff;margin-bottom:8px}
+  #keys{color:#ddd}
+  #rec{display:none;color:#ff5a4d;font-weight:600}
+  body.clean{cursor:none}
+  body.clean #hud{display:none}
+  #start{position:fixed;inset:0;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;background:#08080bcc}
+  #start[hidden]{display:none}
+  #bar p{margin:0}
+  button{font:inherit;font-size:16px;padding:10px 20px;border-radius:8px;border:1px solid #555;background:none;color:#fff;cursor:pointer}
+  button:first-of-type{background:#fff;color:#111;border-color:#fff}
+  #start{padding:24px;background:#08080bee}
+  #start h1{margin:0;font-size:34px;color:#fff}
+  #start p,#start ol{margin:0 0 8px;max-width:440px;font-size:16px}
+  #start li{margin:6px 0}
+  #start li b{color:#fff}
+  #start small{color:#96928a}
+  #msg{max-width:440px;text-align:center;min-height:1.5em}
+</style>
+</head>
+<body>
+<canvas id="out"></canvas>
+<div id="bar">
+  <div><b id="tc">00:00:00</b></div>
+  <div><b id="mode">WAITING</b></div>
+  <div><p><span>FRAME</span><b id="frame">00000</b></p><p><span>FPS</span><b id="fps">0</b></p></div>
+  <div><p><span>TRACK</span><b id="track">0 ms</b></p><p><span>HANDS</span><b id="hands">0/2</b></p></div>
+  <div><p><span>PINCH L</span><em class="pinch"><i id="pa"></i></em></p><p><span>PINCH R</span><em class="pinch"><i id="pb"></i></em></p></div>
+  <div><p><span>DEPTH</span><b id="depth">–</b> &nbsp;<span>FACE</span><b id="face">–</b></p><p><span>STRING, LAST 8 S</span></p></div>
+  <canvas id="trace"></canvas>
+</div>
+<div id="hud">
+  <div id="rec">● Recording</div>
+  <div id="state"></div>
+  <div id="note"></div>
+  <div id="keys"><b>H</b> hide this for recording<br><b>R</b> reset &nbsp;<b>M</b> mirror<br><b>T</b> bottom bar &nbsp;<b>V</b> save video &nbsp;<b>D</b> tracking<br>Drop a video file to use it instead</div>
+</div>
+<div id="start">
+  <h1>String Portal</h1>
+  <p>Pull a glowing string out of thin air, open it into a portal, and see a digital you inside.</p>
+  <ol>
+    <li><b>Pinch</b> both hands, touch them together, and pull apart. Let go.</li>
+    <li><b>Hold</b> one hand above the string and one below. Pause, then pull them apart.</li>
+    <li><b>Flat hands</b> on both sides of the portal: turn it, or squeeze it shut.</li>
+  </ol>
+  <button id="cam">Start camera</button>
+  <button id="demo">Watch the simulation</button>
+  <div id="msg"></div>
+  <small>Your video never leaves this computer. The first start downloads about 60 MB.</small>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
