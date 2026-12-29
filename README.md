@@ -118,4 +118,4 @@ Plain JavaScript, with no build step. Test the gestures with `node tests/gesture
 This project uses work by others under the [Apache License 2.0](LICENSE-APACHE-2.0.txt): MediaPipe, including
 `models/hand_landmarker.task`.
 
-Made by [Eric Samuel](https://ericsamuel.dev).
+Made by [Eric Samuel](https://ericsamuel.dev). If you pull a portal open, a star would make my day.
